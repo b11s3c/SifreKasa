@@ -2,7 +2,8 @@
 
 **Android için yerel-öncelikli, uçtan uca şifreli şifre, 2FA (TOTP) ve geçiş anahtarı (Passkey) yöneticisi.**
 
-[![Android](https://img.shields.io/badge/Android-14%2B%20(API%2034%2B)-3DDC84?logo=android&logoColor=white)](#gereksinimler)
+[![Android](https://img.shields.io/badge/Android-11%2B%20(API%2030%2B)-3DDC84?logo=android&logoColor=white)](#gereksinimler)
+[![Sürüm](https://img.shields.io/github/v/release/b11s3c/SifreKasa?label=S%C3%BCr%C3%BCm&color=1B365D)](https://github.com/b11s3c/SifreKasa/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](#proje-yapısı)
 [![Kripto](https://img.shields.io/badge/Kripto-Argon2id%20%2B%20XChaCha20--Poly1305-0A7E8C)](#kriptografi-ve-güvenlik)
 [![Eklenti](https://img.shields.io/badge/Tarayıcı%20Eklentisi-Manifest%20V3-4285F4)](#2-tarayıcı-eklentisi-ve-aktarıcı)
@@ -16,8 +17,9 @@
 ## Öne Çıkan Özellikler
 
 - **Şifreli Yerel Kasa (`SKV1`):** `libsodium` tabanlı **Argon2id** (128 MiB bellek, 3 geçiş) ve **XChaCha20-Poly1305** AEAD ile korunur. Rastgele veri anahtarı (DEK) mimarisi, atomik dosya yazımı ve donanım destekli Android Keystore ile biyometrik kilit açma sunar. Cihaza yeni biyometri eklendiğinde biyometrik anahtar otomatik olarak geçersizleşir.
-- **2FA / TOTP (RFC 6238):** `SHA-1`, `SHA-256` ve `SHA-512` algoritmaları ile 6–8 haneli kodları destekler. `otpauth://` QR kodlarını kamerayla tarayarak veya elle girerek ekleyebilir, kasa listesinde canlı geri sayımla görebilirsiniz.
-- **Geçiş Anahtarları (Passkeys / WebAuthn + PRF):** Android Credential Manager sağlayıcısı olarak çalışır. P-256 anahtar üretimi, imza, **WebAuthn PRF uzantısı** (ör. şifreli yedek anahtarı türetme) ve masaüstü tarayıcılarla hybrid QR oturum açma akışlarını destekler. Geçiş anahtarları şifreli kasada ve yedeklerde taşınır.
+- **2FA / TOTP (RFC 6238):** `SHA-1`, `SHA-256` ve `SHA-512` algoritmaları ile 6–8 haneli kodları destekler. `otpauth://` QR kodlarını vizörlü kamerayla tarayarak veya elle girerek ekleyebilir, kasa listesinde canlı geri sayımlı kapsülden tek dokunuşla kopyalayabilirsiniz.
+- **Geçiş Anahtarları (Passkeys / WebAuthn + PRF):** Android 14 ve üstünde Credential Manager sağlayıcısı olarak çalışır. P-256 anahtar üretimi, imza, **WebAuthn PRF uzantısı** (ör. şifreli yedek anahtarı türetme) ve masaüstü tarayıcılarla hybrid QR oturum açma akışlarını destekler. Geçiş anahtarları şifreli kasada ve yedeklerde taşınır.
+- **ŞifreKasa'ya Özgü Arayüz:** Kasa Laciverti ve Altın Pirinç teması (Açık/Koyu mod), hızlı **Tümü / 2FA / Geçiş anahtarı** filtreleme, monogram kayıt rozetleri ve canlı 4 kademeli parola gücü göstergesi.
 - **Güvenli Otomatik Doldurma (Autofill):** Servis arka planda kasaya erişmez; değerler yalnızca kullanıcı kilidi açıp kaydı seçtikten sonra iletilir. Alan adı ve alt alan adı eşleşmesi, yalnızca Google'ın açık listesindeki imza doğrulamalı tarayıcılara güvenme ve `iframe` koruması içerir. Kayıtta 2FA varsa güncel kod doldurma anında panoya kopyalanır.
 - **QR ile Bilgisayara Şifre Gönderme:** Masaüstünde şifre saklamadan, Manifest V3 tarayıcı eklentisi ve kendi Cloudflare Worker aktarıcınız üzerinden **X25519 + HKDF-SHA256 + AES-256-GCM** ile uçtan uca şifreli, tek kullanımlık ve 60 saniye ömürlü aktarım sağlar.
 - **Şifreli Dışa/İçe Aktarım ve Otomatik Yedekleme (`.skx`):** Ana paroladan ayrı bir yedek parolasıyla şifrelenir. Android SAF (Storage Access Framework) üzerinden yerel depolamaya veya Google Drive gibi sağlayıcılara otomatik yedeklenebilir — uygulama yedek için internete bağlanmaz. Yazılan her yedek bayt bayt geri okunarak doğrulanır; içe aktarımda kayıtlar kimliğe (`id`) ve `updatedAt` zamanına göre hiçbir kayıt silinmeden birleştirilir.
@@ -104,7 +106,7 @@ Ayrıntılı güvenlik ve protokol belgeleri:
 
 ## Gereksinimler
 
-- **Android uygulaması:** Android 14 ve üstü (`minSdk = 34`, `targetSdk = 36`), derleme için JDK 17 ve Android SDK.
+- **Android uygulaması:** Android 11 ve üstü (`minSdk = 30`, `targetSdk = 36`; sistem Passkey sağlayıcısı Android 14+ / API 34+ cihazlarda etkinleşir), derleme için JDK 17 ve Android SDK.
 - **Tarayıcı eklentisi (isteğe bağlı):** Chrome / Edge / Brave **133+** veya Firefox **130+**.
 - **Aktarıcı (isteğe bağlı):** Node.js ve ücretsiz bir Cloudflare hesabı.
 
@@ -113,6 +115,8 @@ Ayrıntılı güvenlik ve protokol belgeleri:
 ## Kurulum ve Derleme
 
 ### 1. Android Uygulaması
+
+Hazır imzalı APK'yı doğrudan [GitHub Releases](https://github.com/b11s3c/SifreKasa/releases/latest) sayfasından indirebilir veya kaynaktan derleyebilirsiniz.
 
 Depoyu klonlayın:
 
@@ -138,11 +142,12 @@ Sürüm derlemesi R8 ile küçültülür, hata ayıklanamaz (`debuggable=false`)
    keyAlias=sifrekasa
    keyPassword=ANAHTAR_DEPOSU_PAROLASI
    ```
-2. Sürüm APK'sını derleyin:
+2. Sürüm APK'sını (veya Google Play için AAB paketini) derleyin:
    ```bash
    ./gradlew :app:assembleRelease
+   ./gradlew :app:bundleRelease
    ```
-   *(Not: `keystore.properties` bulunmazsa Gradle imzasız bir sürüm APK'sı üretir.)*
+   *(Not: `keystore.properties` bulunmazsa Gradle imzasız bir sürüm üretir.)*
 
 > [!TIP]
 > Uygulamayı kurduktan sonra **Ayarlar → Otomatik doldurma ve geçiş anahtarları** bölümünden ŞifreKasa'yı sistem sağlayıcısı olarak etkinleştirebilirsiniz. Chrome'da otomatik doldurma için ayrıca Chrome ayarlarında *"başka bir hizmetle doldur"* seçeneğinin açık olması gerekir.
@@ -168,6 +173,14 @@ Bilgisayara QR ile şifre göndermeyi kullanmak için kendi aktarıcınızı kur
 ---
 
 ## Testler
+
+### Uygulama Güvenlik ve Manifest Testleri (`:app`)
+
+İzin sınırlarını, `allowBackup=false` kuralını, veri çıkarma kurallarını ve `privileged_apps.json` senkronizasyonunu doğrular:
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
 
 ### Çekirdek Kripto ve Protokol Testleri (`:core`)
 
@@ -212,6 +225,7 @@ RELAY_URL=http://127.0.0.1:8787 npm test
 
 ## Belgeler
 
+- [Gizlilik Politikası](https://b11s3c.github.io/SifreKasa/privacy-policy.html) — Veri toplama yok, çevrimdışı öncelikli gizlilik beyanı.
 - [docs/dosya-bicimi.md](docs/dosya-bicimi.md) — `SKV1` ve `SKX1` ikili dosya başlıkları, JSON şeması ve uygulama dışında şifre çözme.
 - [docs/tehdit-modeli.md](docs/tehdit-modeli.md) — Korunan varlıklar, güven sınırları, tehdit–önlem tablosu ve kapsam dışı durumlar.
 - [docs/gonderme-protokolu.md](docs/gonderme-protokolu.md) — QR ile bilgisayara şifre gönderme protokolü (`v1`) ve bilinen sınırlar.
