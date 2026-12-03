@@ -7,12 +7,18 @@ import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -23,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CreatePublicKeyCredentialRequest
@@ -50,8 +57,15 @@ import dev.sifrekasa.core.passkey.PasskeyException
 import dev.sifrekasa.core.passkey.WebAuthn
 import dev.sifrekasa.data.VaultState
 import dev.sifrekasa.security.BiometricAuth
+import dev.sifrekasa.ui.BannerTone
+import dev.sifrekasa.ui.InfoBanner
 import dev.sifrekasa.ui.SifreKasaTheme
+import dev.sifrekasa.ui.SifreKasaTokens
 import dev.sifrekasa.ui.UnlockScreen
+import dev.sifrekasa.ui.VaultCard
+import dev.sifrekasa.ui.VaultEmblem
+import dev.sifrekasa.ui.VaultHeroBackdrop
+import dev.sifrekasa.ui.VaultIcons
 import kotlinx.coroutines.launch
 
 /**
@@ -255,40 +269,85 @@ class PasskeyActivity : FragmentActivity() {
 
 @Composable
 private fun Working() {
-    Scaffold { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp)) { CircularProgressIndicator() }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
     }
 }
 
 @Composable
 private fun Info(text: String, onClose: () -> Unit) {
-    Scaffold { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(text)
-            OutlinedButton(onClick = onClose) { Text("Kapat") }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        VaultHeroBackdrop(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+                VaultCard {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(text, style = MaterialTheme.typography.bodyLarge)
+                        OutlinedButton(onClick = onClose, shape = RoundedCornerShape(12.dp)) { Text("Kapat") }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun CreateConfirmation(options: CreationOptions, message: String?, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    Scaffold { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Geçiş anahtarı oluştur", style = MaterialTheme.typography.headlineSmall)
-            Text("Site: ${options.rpId}", style = MaterialTheme.typography.titleMedium)
-            if (options.rpName.isNotBlank()) Text(options.rpName)
-            Text("Hesap: ${options.userName.ifBlank { options.userDisplayName }}")
-            Text(
-                "Anahtar ŞifreKasa'da saklanır ve şifreli yedeğine dahil olur.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onConfirm) { Text("Oluştur") }
-                OutlinedButton(onClick = onCancel) { Text("Vazgeç") }
+    val extended = SifreKasaTokens.colors
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        VaultHeroBackdrop(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                VaultEmblem(size = 72.dp, locked = true)
+                VaultCard(modifier = Modifier.padding(top = 20.dp)) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = VaultIcons.Key,
+                                contentDescription = null,
+                                tint = extended.gold,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text("Geçiş anahtarı oluştur", style = MaterialTheme.typography.headlineSmall)
+                        }
+                        Text("Site: ${options.rpId}", style = MaterialTheme.typography.titleMedium)
+                        if (options.rpName.isNotBlank()) {
+                            Text(options.rpName, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("Hesap: ${options.userName.ifBlank { options.userDisplayName }}")
+                        Text(
+                            text = "Anahtar ŞifreKasa'da saklanır ve şifreli yedeğine dahil olur.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        message?.let { InfoBanner(text = it, tone = BannerTone.ERROR) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = onCancel,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) { Text("Vazgeç") }
+                            Button(
+                                onClick = onConfirm,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) { Text("Oluştur") }
+                        }
+                    }
+                }
             }
         }
     }
@@ -296,20 +355,42 @@ private fun CreateConfirmation(options: CreationOptions, message: String?, onCon
 
 @Composable
 private fun NativeCallerConfirmation(packageName: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    Scaffold { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Geçiş anahtarıyla oturum aç", style = MaterialTheme.typography.headlineSmall)
-            Text("İsteyen uygulama: $packageName", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Bu istek bir tarayıcıdan değil, bir uygulamadan geliyor. Yalnızca bu uygulamaya güveniyorsan devam et.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onConfirm) { Text("Devam") }
-                OutlinedButton(onClick = onCancel) { Text("Vazgeç") }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        VaultHeroBackdrop(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                VaultEmblem(size = 72.dp, locked = true)
+                VaultCard(modifier = Modifier.padding(top = 20.dp)) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Geçiş anahtarıyla oturum aç", style = MaterialTheme.typography.headlineSmall)
+                        Text("İsteyen uygulama: $packageName", style = MaterialTheme.typography.titleMedium)
+                        InfoBanner(
+                            text = "Bu istek bir tarayıcıdan değil, bir uygulamadan geliyor. Yalnızca bu uygulamaya güveniyorsan devam et.",
+                            tone = BannerTone.WARNING,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = onCancel,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) { Text("Vazgeç") }
+                            Button(
+                                onClick = onConfirm,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) { Text("Devam") }
+                        }
+                    }
+                }
             }
         }
     }

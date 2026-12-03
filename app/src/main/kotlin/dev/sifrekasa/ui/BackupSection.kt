@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -56,6 +59,7 @@ fun BackupSection(container: AppContainer) {
     val status by backup.status.collectAsStateWithLifecycle()
     val state by vault.state.collectAsStateWithLifecycle()
     val backupConfigured = (state as? VaultState.Unlocked)?.data?.backup != null && status.location != null
+    val extended = SifreKasaTokens.colors
 
     var dialog by remember { mutableStateOf<BackupDialog?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -136,43 +140,76 @@ fun BackupSection(container: AppContainer) {
 
     fun today(): String = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date())
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "Dışa aktarılan dosya, ana paroladan ayrı bir parolayla şifrelenir. Bu parolayı unutursan dosya açılamaz.",
+            text = "Dışa aktarılan dosya, ana paroladan ayrı bir parolayla şifrelenir. Bu parolayı unutursan dosya açılamaz.",
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = !busy, onClick = { dialog = BackupDialog.EXPORT_PASSWORD }) { Text("Dışa aktar") }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            FilledTonalButton(
+                enabled = !busy,
+                onClick = { dialog = BackupDialog.EXPORT_PASSWORD },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            ) { Text("Dışa aktar") }
             OutlinedButton(
                 enabled = !busy,
                 onClick = {
                     container.lockManager.expectExternalActivity()
                     importPicker.launch(arrayOf("*/*"))
                 },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
             ) { Text("İçe aktar") }
         }
 
-        Text("Yedekleme", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+        HorizontalDivider(color = extended.cardBorder, modifier = Modifier.padding(vertical = 4.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Yedekleme", style = MaterialTheme.typography.titleMedium)
+            if (backupConfigured) {
+                MetaBadge(
+                    text = "Kurulu",
+                    containerColor = extended.successContainer,
+                    contentColor = extended.onSuccessContainer,
+                )
+            }
+        }
+
         if (!backupConfigured) {
             Text(
-                "Aynı şifreli dosyayı seçtiğin bir konuma yazar ve kasa değiştikçe günceller. Google Drive için açılan " +
+                text = "Aynı şifreli dosyayı seçtiğin bir konuma yazar ve kasa değiştikçe günceller. Google Drive için açılan " +
                     "kaydetme ekranında sol üstteki menüden (☰) Drive'ı seç; varsayılan konum telefonun depolamasıdır. " +
                     "Uygulama yedek için internete bağlanmaz; yüklemeyi seçtiğin konumun kendi uygulaması yapar.",
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(enabled = !busy, onClick = { dialog = BackupDialog.BACKUP_PASSWORD }) { Text("Yedeklemeyi kur") }
+            FilledTonalButton(
+                enabled = !busy,
+                onClick = { dialog = BackupDialog.BACKUP_PASSWORD },
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("Yedeklemeyi kur") }
         } else {
             Text("Konum: ${status.location}", style = MaterialTheme.typography.bodyMedium)
             Text(
-                if (status.lastSuccessAt > 0) {
+                text = if (status.lastSuccessAt > 0) {
                     "Son başarılı yedek: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(status.lastSuccessAt))
                 } else {
                     "Henüz yedek alınmadı."
                 },
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             status.lastError?.let {
-                Text("Son deneme başarısız: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                InfoBanner(text = "Son deneme başarısız: $it", tone = BannerTone.ERROR)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -186,12 +223,19 @@ fun BackupSection(container: AppContainer) {
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
                     Text("Otomatik yedekle", style = MaterialTheme.typography.bodyLarge)
-                    Text("Kasa her değiştiğinde yedek dosyası güncellenir.", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = "Kasa her değiştiğinde yedek dosyası güncellenir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Switch(checked = autoBackup, onCheckedChange = null)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FilledTonalButton(
                     enabled = !busy,
                     onClick = {
                         busy = true
@@ -201,6 +245,8 @@ fun BackupSection(container: AppContainer) {
                             if (error == null) report("Yedek yazıldı ve doğrulandı.") else report(error, error = true)
                         }
                     },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
                 ) { Text("Şimdi yedekle") }
                 OutlinedButton(
                     enabled = !busy,
@@ -213,15 +259,17 @@ fun BackupSection(container: AppContainer) {
                             backupPicker.launch("sifrekasa-yedek.${ExportFormat.FILE_EXTENSION}")
                         }
                     },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
                 ) { Text("Konumu değiştir") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !busy, onClick = { dialog = BackupDialog.CONFIRM_DISABLE }) { Text("Yedeklemeyi kapat") }
+            TextButton(enabled = !busy, onClick = { dialog = BackupDialog.CONFIRM_DISABLE }) {
+                Text("Yedeklemeyi kapat", color = MaterialTheme.colorScheme.error)
             }
         }
         if (busy) CircularProgressIndicator()
         message?.let {
-            Text(it, color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            InfoBanner(text = it, tone = if (isError) BannerTone.ERROR else BannerTone.SUCCESS)
         }
     }
 
@@ -325,7 +373,7 @@ fun BackupSection(container: AppContainer) {
                         backup.forgetLocation()
                         report("Yedekleme kapatıldı.")
                     }
-                }) { Text("Kapat") }
+                }) { Text("Kapat", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text("Vazgeç") } },
         )

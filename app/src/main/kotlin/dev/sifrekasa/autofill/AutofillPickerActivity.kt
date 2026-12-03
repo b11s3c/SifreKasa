@@ -15,27 +15,34 @@ import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,8 +54,16 @@ import dev.sifrekasa.core.autofill.DomainMatcher
 import dev.sifrekasa.core.model.LoginEntry
 import dev.sifrekasa.core.totp.Totp
 import dev.sifrekasa.data.VaultState
+import dev.sifrekasa.ui.BannerTone
+import dev.sifrekasa.ui.EntryAvatar
+import dev.sifrekasa.ui.InfoBanner
+import dev.sifrekasa.ui.MetaBadge
 import dev.sifrekasa.ui.SifreKasaTheme
+import dev.sifrekasa.ui.SifreKasaTokens
 import dev.sifrekasa.ui.UnlockScreen
+import dev.sifrekasa.ui.VaultBrandMark
+import dev.sifrekasa.ui.VaultCard
+import dev.sifrekasa.ui.vaultTextFieldColors
 import java.util.Locale
 
 /** Otomatik doldurma için kilit açma ve kayıt seçimi. Seçilen kaydın değerleri yalnızca burada forma verilir. */
@@ -182,59 +197,115 @@ private fun Picker(
         q.isEmpty() || it.title.lowercase(turkish).contains(q) || it.username.lowercase(turkish).contains(q) || it.url.lowercase(turkish).contains(q)
     }.sortedBy { it.title.lowercase(turkish) }
 
+    val extended = SifreKasaTokens.colors
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("ŞifreKasa ile doldur") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        VaultBrandMark(size = 28.dp)
+                        Text("ŞifreKasa ile doldur", style = MaterialTheme.typography.titleLarge)
+                    }
+                },
                 actions = { TextButton(onClick = onCancel) { Text("Vazgeç") } },
             )
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                if (domain != null) {
-                    Text("Site: $domain", style = MaterialTheme.typography.titleMedium)
-                    Text("Tarayıcı: $callerLabel", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Text("Uygulama: $callerLabel", style = MaterialTheme.typography.titleMedium)
-                    Text(callerPackage, style = MaterialTheme.typography.bodySmall)
-                }
-                if (showAll) {
-                    Text(
-                        if (domain != null && matches.isEmpty()) {
-                            "Bu siteyle eşleşen kayıt yok. Başka bir kaydı doldurmadan önce adresin doğru site olduğundan emin ol."
-                        } else if (domain == null) {
-                            "Uygulamalar için otomatik eşleştirme yapılmaz. Doldurmadan önce doğru uygulama olduğundan emin ol."
-                        } else {
-                            "Tüm kayıtlar gösteriliyor. Adresin doğru site olduğundan emin ol."
-                        },
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("Ara") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    )
+            VaultCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (domain != null) {
+                        Text(domain, style = MaterialTheme.typography.titleMedium)
+                        Text("Tarayıcı: $callerLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text(callerLabel, style = MaterialTheme.typography.titleMedium)
+                        Text(callerPackage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (showAll) {
+                        InfoBanner(
+                            text = if (domain != null && matches.isEmpty()) {
+                                "Bu siteyle eşleşen kayıt yok. Başka bir kaydı doldurmadan önce adresin doğru site olduğundan emin ol."
+                            } else if (domain == null) {
+                                "Uygulamalar için otomatik eşleştirme yapılmaz. Doldurmadan önce doğru uygulama olduğundan emin ol."
+                            } else {
+                                "Tüm kayıtlar gösteriliyor. Adresin doğru site olduğundan emin ol."
+                            },
+                            tone = BannerTone.WARNING,
+                        )
+                    }
                 }
             }
-            LazyColumn(modifier = Modifier.weight(1f)) {
+            if (showAll) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Kayıtlarda ara…") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(999.dp),
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    colors = vaultTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 items(visible, key = { it.id }) { entry ->
-                    ListItem(
-                        headlineContent = { Text(entry.title.ifBlank { "(başlıksız)" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = {
-                            Text(listOf(entry.username, entry.url).filter { it.isNotBlank() }.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        modifier = Modifier.clickable { onPick(entry) },
-                    )
-                    HorizontalDivider()
+                    VaultCard(onClick = { onPick(entry) }) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            EntryAvatar(title = entry.title, url = entry.url, size = 40.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.title.ifBlank { "(başlıksız)" },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val secondary = listOf(entry.username, entry.url).filter { it.isNotBlank() }.joinToString(" · ")
+                                if (secondary.isNotBlank()) {
+                                    Text(
+                                        text = secondary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (entry.totp != null) {
+                                MetaBadge(
+                                    text = "2FA",
+                                    containerColor = extended.goldContainer,
+                                    contentColor = extended.onGoldContainer,
+                                )
+                            }
+                        }
+                    }
                 }
             }
             if (!showAll) {
-                TextButton(onClick = { showAll = true }, modifier = Modifier.padding(8.dp)) { Text("Başka bir kayıt ara") }
+                Box(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { showAll = true }) { Text("Başka bir kayıt ara") }
+                }
             }
         }
     }

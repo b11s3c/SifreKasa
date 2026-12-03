@@ -1,16 +1,24 @@
 package dev.sifrekasa.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,12 +29,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import dev.sifrekasa.core.model.VaultData
 import dev.sifrekasa.core.vault.ExportFormat
 import dev.sifrekasa.core.vault.VaultFormatException
@@ -34,9 +40,9 @@ import dev.sifrekasa.core.vault.WrongKeyException
 import dev.sifrekasa.data.BackupManager
 import dev.sifrekasa.data.VaultRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import kotlinx.coroutines.launch
 
 private const val MIN_MASTER_PASSWORD_LENGTH = 10
 
@@ -91,62 +97,119 @@ fun SetupScreen(vault: VaultRepository) {
         }
     }
 
-    Scaffold { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        VaultHeroBackdrop(
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Text("Kasanı oluştur", style = MaterialTheme.typography.headlineMedium)
-            restored?.let {
-                Text(
-                    "Yedekten ${it.entries.size} kayıt yüklenecek. Şimdi bu cihaz için bir ana parola belirle.",
-                    color = MaterialTheme.colorScheme.primary,
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                VaultEmblem(size = 76.dp, locked = false)
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Kasanı oluştur",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "Şifrelerin yalnızca bu cihazda şifrelenerek saklanır.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                restored?.let {
+                    InfoBanner(
+                        text = "Yedekten ${it.entries.size} kayıt yüklenecek. Şimdi bu cihaz için bir ana parola belirle.",
+                        tone = BannerTone.SUCCESS,
+                    )
+                }
+
+                InfoBanner(
+                    text = "Ana parola kasanın tek anahtarıdır ve hiçbir yere kaydedilmez. Unutursan kasayı kurtarmanın bir yolu yoktur.",
+                    tone = BannerTone.WARNING,
                 )
-            }
-            Text(
-                "Ana parola kasanın tek anahtarıdır ve hiçbir yere kaydedilmez. " +
-                    "Unutursan kasayı kurtarmanın bir yolu yoktur.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            PasswordField(
-                value = password,
-                onValueChange = { password = it },
-                label = "Ana parola",
-                imeAction = ImeAction.Next,
-                isError = tooShort,
-                enabled = !working,
-                supportingText = "En az $MIN_MASTER_PASSWORD_LENGTH karakter. Birkaç kelimelik bir parola cümlesi önerilir.",
-                modifier = Modifier.fillMaxWidth(),
-            )
-            PasswordField(
-                value = confirm,
-                onValueChange = { confirm = it },
-                label = "Ana parola (tekrar)",
-                onImeAction = ::create,
-                isError = mismatch,
-                enabled = !working,
-                supportingText = if (mismatch) "Parolalar eşleşmiyor" else null,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(onClick = ::create, enabled = canCreate, modifier = Modifier.fillMaxWidth()) {
-                Text("Kasayı oluştur")
-            }
-            if (restored == null) {
-                OutlinedButton(
-                    onClick = { restorePicker.launch(arrayOf("*/*")) },
-                    enabled = !working,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Yedekten geri yükle") }
-            }
-            if (working) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-                Text("Anahtar türetiliyor…", modifier = Modifier.align(Alignment.CenterHorizontally))
+
+                VaultCard {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        PasswordField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = "Ana parola",
+                            imeAction = ImeAction.Next,
+                            isError = tooShort,
+                            enabled = !working,
+                            supportingText = "En az $MIN_MASTER_PASSWORD_LENGTH karakter. Birkaç kelimelik parola cümlesi önerilir.",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        PasswordStrengthBar(password = password)
+
+                        PasswordField(
+                            value = confirm,
+                            onValueChange = { confirm = it },
+                            label = "Ana parola (tekrar)",
+                            onImeAction = ::create,
+                            isError = mismatch,
+                            enabled = !working,
+                            supportingText = if (mismatch) "Parolalar eşleşmiyor" else null,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        error?.let {
+                            InfoBanner(text = it, tone = BannerTone.ERROR)
+                        }
+
+                        Button(
+                            onClick = ::create,
+                            enabled = canCreate,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                        ) {
+                            if (working) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("Anahtar türetiliyor…")
+                            } else {
+                                Text("Kasayı oluştur")
+                            }
+                        }
+                    }
+                }
+
+                if (restored == null) {
+                    OutlinedButton(
+                        onClick = { restorePicker.launch(arrayOf("*/*")) },
+                        enabled = !working,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                    ) {
+                        Text("Yedekten geri yükle")
+                    }
+                }
             }
         }
     }

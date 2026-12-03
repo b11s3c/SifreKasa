@@ -4,42 +4,53 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Card
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.text.font.FontFamily
 import dev.sifrekasa.core.model.LoginEntry
 import dev.sifrekasa.core.totp.OtpAuth
 import dev.sifrekasa.core.totp.OtpAuthEntry
@@ -78,6 +89,10 @@ fun EntryEditScreen(
     var confirmDiscard by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    val (passwordCopied, triggerPasswordCopy) = rememberCopyFeedback()
+    val (usernameCopied, triggerUsernameCopy) = rememberCopyFeedback()
+    val extended = SifreKasaTokens.colors
 
     val dirty = title != original?.title.orEmpty() || username != original?.username.orEmpty() ||
         password != original?.password.orEmpty() || url != original?.url.orEmpty() || notes != original?.notes.orEmpty() ||
@@ -136,15 +151,28 @@ fun EntryEditScreen(
     BackHandler(onBack = ::back)
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
                 title = { Text(if (original == null) "Yeni kayıt" else "Kaydı düzenle") },
                 navigationIcon = {
-                    IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri") }
+                    IconButton(onClick = ::back) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+                    }
                 },
                 actions = {
                     if (original != null) {
-                        IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, contentDescription = "Sil") }
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Sil",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 },
             )
@@ -156,49 +184,157 @@ fun EntryEditScreen(
                 .padding(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Başlık") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = username,
-                onValueChange = { username = it },
-                label = { Text("Kullanıcı adı") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            PasswordField(
-                value = password,
-                onValueChange = { password = it },
-                label = "Şifre",
-                imeAction = ImeAction.Next,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { showGenerator = true }) { Text("Üret") }
-                OutlinedButton(onClick = { clipboard.copySensitive(password) }, enabled = password.isNotEmpty()) {
-                    Text("Şifreyi kopyala")
-                }
-                OutlinedButton(onClick = { clipboard.copySensitive(username) }, enabled = username.isNotEmpty()) {
-                    Text("Kullanıcı adı")
+            if (title.isNotBlank() || url.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                ) {
+                    EntryAvatar(title = title, url = url, size = 50.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title.ifBlank { "(başlıksız)" },
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val subtitle = username.ifBlank { url }
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
-            OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
-                label = { Text("URL") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
+
+            // 1. Kimlik Bilgileri
+            VaultCard {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "KAYIT BİLGİLERİ",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Başlık") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = vaultTextFieldColors(),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text("Kullanıcı adı") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = vaultTextFieldColors(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next),
+                        trailingIcon = if (username.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = {
+                                        clipboard.copySensitive(username)
+                                        triggerUsernameCopy()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = if (usernameCopied) Icons.Default.Check else VaultIcons.Copy,
+                                        contentDescription = "Kullanıcı adını kopyala",
+                                        tint = if (usernameCopied) extended.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text("URL") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = vaultTextFieldColors(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // 2. Şifre
+            VaultCard {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "ŞİFRE",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    PasswordField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = "Şifre",
+                        imeAction = ImeAction.Next,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    PasswordStrengthBar(password = password)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = { showGenerator = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = VaultIcons.Sparkles,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Şifre üret")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.copySensitive(password)
+                                triggerPasswordCopy()
+                            },
+                            enabled = password.isNotEmpty(),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = if (passwordCopied) Icons.Default.Check else VaultIcons.Copy,
+                                contentDescription = null,
+                                tint = if (passwordCopied) extended.success else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (passwordCopied) "Kopyalandı" else "Kopyala")
+                        }
+                    }
+                }
+            }
+
+            // 3. 2FA
             TotpSection(
                 totp = totp,
                 onCopy = { clipboard.copySensitive(it) },
@@ -209,32 +345,84 @@ fun EntryEditScreen(
                 onManual = { showManualTotp = true },
                 onRemove = { totp = null },
             )
+
+            // 4. Geçiş anahtarı
             passkey?.let { key ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Geçiş anahtarı", style = MaterialTheme.typography.titleSmall)
-                        Text("Site: ${key.rpId}")
-                        if (key.userName.isNotBlank()) Text("Hesap: ${key.userName}")
+                VaultCard(
+                    containerColor = extended.goldContainer.copy(alpha = 0.45f),
+                    borderColor = extended.gold.copy(alpha = 0.4f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = VaultIcons.Key,
+                                contentDescription = null,
+                                tint = extended.gold,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "GEÇİŞ ANAHTARI",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = extended.gold,
+                            )
+                        }
+                        Text(key.rpId, style = MaterialTheme.typography.titleMedium)
+                        if (key.userName.isNotBlank()) {
+                            Text("Hesap: ${key.userName}", style = MaterialTheme.typography.bodyMedium)
+                        }
                         Text(
-                            "Oluşturma: " + java.text.DateFormat.getDateInstance().format(java.util.Date(key.createdAt)),
+                            text = "Oluşturma: " + java.text.DateFormat.getDateInstance().format(java.util.Date(key.createdAt)),
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TextButton(onClick = { confirmPasskeyDelete = true }) { Text("Geçiş anahtarını sil") }
+                        TextButton(onClick = { confirmPasskeyDelete = true }) {
+                            Text("Geçiş anahtarını sil", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text("Not") },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
-            )
+
+            // 5. Notlar
+            VaultCard {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "NOTLAR",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Not") },
+                        minLines = 3,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = vaultTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
             Button(
                 onClick = ::save,
                 enabled = !saving && (title.isNotBlank() || username.isNotBlank() || password.isNotEmpty() || totp != null || passkey != null),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Kaydet") }
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Text("Kaydet")
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
@@ -247,7 +435,7 @@ fun EntryEditScreen(
                 TextButton(onClick = {
                     passkey = null
                     confirmPasskeyDelete = false
-                }) { Text("Sil") }
+                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmPasskeyDelete = false }) { Text("Vazgeç") } },
         )
@@ -282,7 +470,7 @@ fun EntryEditScreen(
                         vault.delete(original.id)
                         onClose()
                     }
-                }) { Text("Sil") }
+                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Vazgeç") } },
         )
@@ -306,28 +494,125 @@ private fun TotpSection(
     onManual: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("İki adımlı doğrulama (2FA)", style = MaterialTheme.typography.titleSmall)
+    val extended = SifreKasaTokens.colors
+    val (copied, triggerCopy) = rememberCopyFeedback()
+
+    VaultCard {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = VaultIcons.ShieldLock,
+                    contentDescription = null,
+                    tint = extended.gold,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "İKİ ADIMLI DOĞRULAMA (2FA)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             if (totp == null) {
-                Text("Bu kayda bağlı bir doğrulama kodu yok.", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onScan) { Text("QR tara") }
-                    OutlinedButton(onClick = onManual) { Text("Elle gir") }
+                Text(
+                    text = "Bu kayda bağlı bir doğrulama kodu yok.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = onScan,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = VaultIcons.QrCode,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("QR tara")
+                    }
+                    OutlinedButton(
+                        onClick = onManual,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Elle gir")
+                    }
                 }
             } else {
                 val now = rememberEpochSeconds()
                 val code = Totp.code(totp, now)
                 val remaining = Totp.secondsRemaining(totp, now)
-                Text(formatCode(code), style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace)
+                val urgent = remaining <= 5
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = formatCode(code),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = if (urgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                    MetaBadge(
+                        text = "$remaining sn",
+                        containerColor = if (urgent) MaterialTheme.colorScheme.errorContainer else extended.goldContainer,
+                        contentColor = if (urgent) MaterialTheme.colorScheme.onErrorContainer else extended.onGoldContainer,
+                    )
+                }
+
                 LinearProgressIndicator(
                     progress = { remaining / totp.period.toFloat() },
-                    modifier = Modifier.fillMaxWidth(),
+                    color = if (urgent) MaterialTheme.colorScheme.error else extended.gold,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp)),
                 )
-                Text("$remaining sn sonra yenilenir", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onCopy(code) }) { Text("Kodu kopyala") }
-                    TextButton(onClick = onRemove) { Text("2FA'yı kaldır") }
+
+                Text(
+                    text = "$remaining sn sonra yenilenir",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            onCopy(code)
+                            triggerCopy()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (copied) Icons.Default.Check else VaultIcons.Copy,
+                            contentDescription = null,
+                            tint = if (copied) extended.success else MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (copied) "Kopyalandı" else "Kodu kopyala")
+                    }
+                    TextButton(onClick = onRemove) {
+                        Text("2FA'yı kaldır", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }
@@ -350,6 +635,8 @@ private fun ManualTotpDialog(onAccept: (OtpAuthEntry) -> Unit, onDismiss: () -> 
                 },
                 label = { Text("Gizli anahtar ya da otpauth:// bağlantısı") },
                 isError = error != null,
+                shape = RoundedCornerShape(14.dp),
+                colors = vaultTextFieldColors(),
                 supportingText = { Text(error ?: "Sitenin \"QR okutamıyorum\" seçeneğinde gösterdiği anahtar.") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),

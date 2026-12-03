@@ -3,7 +3,10 @@ package dev.sifrekasa.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,8 +32,12 @@ fun NewPasswordDialog(title: String, description: String, onConfirm: (CharArray)
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(description)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 PasswordField(
                     value = password,
                     onValueChange = { password = it },
@@ -40,6 +47,7 @@ fun NewPasswordDialog(title: String, description: String, onConfirm: (CharArray)
                     supportingText = "En az $MIN_EXPORT_PASSWORD_LENGTH karakter",
                     modifier = Modifier.fillMaxWidth(),
                 )
+                PasswordStrengthBar(password = password)
                 PasswordField(
                     value = confirm,
                     onValueChange = { confirm = it },
@@ -51,7 +59,11 @@ fun NewPasswordDialog(title: String, description: String, onConfirm: (CharArray)
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = { onConfirm(password.toCharArray()) }) { Text("Devam") }
+            Button(
+                enabled = valid,
+                onClick = { onConfirm(password.toCharArray()) },
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("Devam") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
     )
@@ -65,8 +77,12 @@ fun AskPasswordDialog(title: String, description: String, onConfirm: (CharArray)
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(description)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 PasswordField(
                     value = password,
                     onValueChange = { password = it },
@@ -76,7 +92,11 @@ fun AskPasswordDialog(title: String, description: String, onConfirm: (CharArray)
             }
         },
         confirmButton = {
-            TextButton(enabled = password.isNotEmpty(), onClick = { onConfirm(password.toCharArray()) }) { Text("Aç") }
+            Button(
+                enabled = password.isNotEmpty(),
+                onClick = { onConfirm(password.toCharArray()) },
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("Aç") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
     )

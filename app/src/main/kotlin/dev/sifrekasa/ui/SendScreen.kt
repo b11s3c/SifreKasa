@@ -1,37 +1,45 @@
 package dev.sifrekasa.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +85,7 @@ fun SendScreen(
     val matches = remember(sendable) { sendable.filter { DomainMatcher.matches(it.url, request.domain) } }
     var showAll by remember { mutableStateOf(false) }
     val relayHost = remember { runCatching { URI(request.relayUrl).host }.getOrNull() ?: request.relayUrl }
+    val extended = SifreKasaTokens.colors
 
     fun send(entry: LoginEntry) {
         if (sending || sent) return
@@ -108,116 +117,274 @@ fun SendScreen(
 
     BackHandler(onBack = onClose)
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
                 title = { Text("Bilgisayara gönder") },
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri") }
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+                    }
                 },
             )
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Site: ${request.domain}", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "Bu adres, bilgisayarındaki tarayıcının adres çubuğundakiyle aynı olmalı. Emin değilsen gönderme.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text("Aktarıcı: $relayHost", style = MaterialTheme.typography.bodySmall)
-                if (external) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            // Hedef site doğrulama kartı
+            VaultCard(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = VaultIcons.Laptop,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                text = request.domain,
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (!sent && savedRelay == request.relayUrl && remaining > 0L) {
+                            MetaBadge(
+                                text = "$remaining sn",
+                                containerColor = if (remaining <= 10) MaterialTheme.colorScheme.errorContainer else extended.goldContainer,
+                                contentColor = if (remaining <= 10) MaterialTheme.colorScheme.onErrorContainer else extended.onGoldContainer,
+                            )
+                        }
+                    }
                     Text(
-                        "Bu istek uygulamanın dışından (bir bağlantı ya da başka bir QR okuyucu) geldi. " +
-                            "Az önce kendi bilgisayarındaki eklentinin QR'ını okutmadıysan gönderme.",
-                        color = MaterialTheme.colorScheme.error,
+                        text = "Bu adres, bilgisayarındaki tarayıcının adres çubuğundakiyle aynı olmalı. Emin değilsen gönderme.",
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(
+                        text = "Aktarıcı: $relayHost",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (external) {
+                        InfoBanner(
+                            text = "Bu istek uygulamanın dışından (bir bağlantı ya da başka bir QR okuyucu) geldi. " +
+                                "Az önce kendi bilgisayarındaki eklentinin QR'ını okutmadıysan gönderme.",
+                            tone = BannerTone.ERROR,
+                        )
+                    }
+                    error?.let {
+                        InfoBanner(text = it, tone = BannerTone.ERROR)
+                    }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
 
             when {
-                sent -> Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Gönderildi. Tarayıcıdaki form birkaç saniye içinde dolacak.", color = MaterialTheme.colorScheme.primary)
-                    Button(onClick = onClose) { Text("Tamam") }
-                }
-                sending -> CircularProgressIndicator(modifier = Modifier.padding(16.dp))
-                savedRelay != null && savedRelay != request.relayUrl -> Column(
-                    modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                sent -> VaultCard(
+                    modifier = Modifier.padding(16.dp),
+                    containerColor = extended.successContainer.copy(alpha = 0.55f),
+                    borderColor = extended.success.copy(alpha = 0.45f),
                 ) {
-                    Text(
-                        "Bu QR, kayıtlı aktarıcından farklı bir aktarıcıyı gösteriyor. QR senin eklentinden gelmiyor olabilir; gönderim yapılmadı.",
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Text("Kayıtlı: $savedRelay\nQR'daki: ${request.relayUrl}", style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        "Aktarıcını gerçekten değiştirdiysen Ayarlar'dan \"Aktarıcıyı unut\" seçip yeniden dene.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedButton(onClick = onClose) { Text("Kapat") }
-                }
-                savedRelay == null -> Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Bu aktarıcı ilk kez kullanılıyor:", style = MaterialTheme.typography.titleSmall)
-                    Text(request.relayUrl)
-                    Text(
-                        "Kendi kurduğun aktarıcının adresiyle aynıysa kaydet. Bundan sonra yalnızca bu aktarıcıyı gösteren QR'lar kabul edilir.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = {
-                            container.settings.relayUrl = request.relayUrl
-                            savedRelay = request.relayUrl
-                        }) { Text("Kaydet ve devam et") }
-                        OutlinedButton(onClick = onClose) { Text("Vazgeç") }
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = extended.success,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                        Text("Gönderildi", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = "Tarayıcıdaki form birkaç saniye içinde dolacak.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = onClose,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) { Text("Tamam") }
                     }
                 }
-                remaining == 0L -> Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("QR'ın süresi doldu. Eklentide yeni bir QR oluştur.", color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(onClick = onClose) { Text("Kapat") }
+                sending -> Box(
+                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+                savedRelay != null && savedRelay != request.relayUrl -> VaultCard(
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        InfoBanner(
+                            text = "Bu QR, kayıtlı aktarıcından farklı bir aktarıcıyı gösteriyor. QR senin eklentinden gelmiyor olabilir; gönderim yapılmadı.",
+                            tone = BannerTone.ERROR,
+                        )
+                        Text("Kayıtlı: $savedRelay\nQR'daki: ${request.relayUrl}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = "Aktarıcını gerçekten değiştirdiysen Ayarlar'dan \"Aktarıcıyı unut\" seçip yeniden dene.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(onClick = onClose, shape = RoundedCornerShape(12.dp)) { Text("Kapat") }
+                    }
+                }
+                savedRelay == null -> VaultCard(
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Bu aktarıcı ilk kez kullanılıyor", style = MaterialTheme.typography.titleMedium)
+                        Text(request.relayUrl, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = "Kendi kurduğun aktarıcının adresiyle aynıysa kaydet. Bundan sonra yalnızca bu aktarıcıyı gösteren QR'lar kabul edilir.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = {
+                                    container.settings.relayUrl = request.relayUrl
+                                    savedRelay = request.relayUrl
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) { Text("Kaydet ve devam et") }
+                            OutlinedButton(onClick = onClose, shape = RoundedCornerShape(12.dp)) { Text("Vazgeç") }
+                        }
+                    }
+                }
+                remaining == 0L -> VaultCard(
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        InfoBanner(text = "QR'ın süresi doldu. Eklentide yeni bir QR oluştur.", tone = BannerTone.ERROR)
+                        OutlinedButton(onClick = onClose, shape = RoundedCornerShape(12.dp)) { Text("Kapat") }
+                    }
                 }
                 else -> {
                     val listed = if (!showAll) matches else sendable.filter {
                         val q = query.trim().lowercase(turkish)
                         q.isEmpty() || it.title.lowercase(turkish).contains(q) || it.username.lowercase(turkish).contains(q) || it.url.lowercase(turkish).contains(q)
                     }.sortedBy { it.title.lowercase(turkish) }
-                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Text("Kalan süre: $remaining sn", style = MaterialTheme.typography.bodySmall)
+
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         if (showAll || matches.isEmpty()) {
-                            Text(
-                                if (matches.isEmpty()) "Bu siteyle eşleşen kayıt yok." else "Tüm kayıtlar gösteriliyor.",
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(top = 8.dp),
+                            InfoBanner(
+                                text = if (matches.isEmpty()) "Bu siteyle eşleşen kayıt yok." else "Tüm kayıtlar gösteriliyor.",
+                                tone = BannerTone.WARNING,
                             )
                         }
                         if (showAll) {
                             OutlinedTextField(
                                 value = query,
                                 onValueChange = { query = it },
-                                placeholder = { Text("Ara") },
+                                placeholder = { Text("Kayıtlarda ara…") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                shape = RoundedCornerShape(999.dp),
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                colors = vaultTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            Text("Göndermek için kayda dokun:", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                            Text(
+                                text = "Göndermek için kayda dokun",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                         }
                     }
-                    LazyColumn(modifier = Modifier.weight(1f)) {
+
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         items(listed, key = { it.id }) { entry ->
-                            ListItem(
-                                headlineContent = { Text(entry.title.ifBlank { "(başlıksız)" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                supportingContent = {
-                                    Text(
-                                        listOf(entry.username, entry.url, if (entry.totp != null) "2FA" else "").filter { it.isNotBlank() }.joinToString(" · "),
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier.clickable { send(entry) },
-                            )
-                            HorizontalDivider()
+                            VaultCard(onClick = { send(entry) }) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    EntryAvatar(title = entry.title, url = entry.url, size = 40.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.title.ifBlank { "(başlıksız)" },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val secondary = listOf(entry.username, entry.url).filter { it.isNotBlank() }.joinToString(" · ")
+                                        if (secondary.isNotBlank()) {
+                                            Text(
+                                                text = secondary,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (entry.totp != null) {
+                                        MetaBadge(
+                                            text = "2FA",
+                                            containerColor = extended.goldContainer,
+                                            contentColor = extended.onGoldContainer,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     if (!showAll) {
-                        TextButton(onClick = { showAll = true }, modifier = Modifier.padding(8.dp)) { Text("Başka bir kayıt ara") }
+                        Box(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = { showAll = true }) { Text("Başka bir kayıt ara") }
+                        }
                     }
                 }
             }
