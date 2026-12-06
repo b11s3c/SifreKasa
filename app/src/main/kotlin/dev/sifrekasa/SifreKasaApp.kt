@@ -12,6 +12,7 @@ import dev.sifrekasa.data.VaultRepository
 import dev.sifrekasa.security.BiometricKeyStore
 import dev.sifrekasa.security.ClipboardHelper
 import dev.sifrekasa.security.LockManager
+import dev.sifrekasa.sync.SyncManager
 import java.io.File
 
 /** Elle bağımlılık kurulumu; uygulama tek süreçte tek örnek kullanır. */
@@ -23,6 +24,7 @@ class AppContainer(app: Application) {
     val clipboard = ClipboardHelper(app, settings)
     val lockManager = LockManager(vault, settings)
     val backup = BackupManager(app, vault, settings)
+    val sync = SyncManager(app, vault, lockManager)
 }
 
 class SifreKasaApp : Application() {

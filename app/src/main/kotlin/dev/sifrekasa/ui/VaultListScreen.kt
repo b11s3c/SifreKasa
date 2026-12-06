@@ -1,6 +1,7 @@
 package dev.sifrekasa.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -36,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -50,16 +54,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.sifrekasa.core.model.CreditCard
 import dev.sifrekasa.core.model.LoginEntry
+import dev.sifrekasa.core.model.SecureNote
 import dev.sifrekasa.core.totp.Totp
 import dev.sifrekasa.core.totp.TotpConfig
+import dev.sifrekasa.sync.SyncStatus
 import java.util.Locale
 
 private val turkish = Locale.forLanguageTag("tr")
 
-private enum class VaultFilter { ALL, TOTP, PASSKEY }
+private enum class VaultFilter { ALL, LOGINS, NOTES, CARDS, TOTP, PASSKEY }
 
-/** Başlık, kullanıcı adı ve URL'de büyük/küçük harf duyarsız arama (Türkçe İ/ı kurallarıyla). Şifre ve notlarda aranmaz. */
+private sealed interface VaultListItem {
+    val sortTitle: String
+    val stableKey: String
+
+    data class Login(val entry: LoginEntry) : VaultListItem {
+        override val sortTitle get() = entry.title
+        override val stableKey get() = "l:${entry.id}"
+    }
+
+    data class Note(val note: SecureNote) : VaultListItem {
+        override val sortTitle get() = note.title
+        override val stableKey get() = "n:${note.id}"
+    }
+
+    data class Card(val card: CreditCard) : VaultListItem {
+        override val sortTitle get() = card.title
+        override val stableKey get() = "c:${card.id}"
+    }
+}
+
 private fun LoginEntry.matches(query: String): Boolean {
     val q = query.trim().lowercase(turkish)
     if (q.isEmpty()) return true
@@ -68,12 +94,36 @@ private fun LoginEntry.matches(query: String): Boolean {
         url.lowercase(turkish).contains(q)
 }
 
+private fun SecureNote.matches(query: String): Boolean {
+    val q = query.trim().lowercase(turkish)
+    if (q.isEmpty()) return true
+    return title.lowercase(turkish).contains(q)
+}
+
+private fun CreditCard.matches(query: String): Boolean {
+    val q = query.trim().lowercase(turkish)
+    if (q.isEmpty()) return true
+    return title.lowercase(turkish).contains(q) ||
+        cardholderName.lowercase(turkish).contains(q) ||
+        brand.lowercase(turkish).contains(q) ||
+        number.takeLast(4).contains(q)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultListScreen(
     entries: List<LoginEntry>,
-    onAdd: () -> Unit,
-    onOpen: (String) -> Unit,
+    notes: List<SecureNote>,
+    cards: List<CreditCard>,
+    hasPairedBrowsers: Boolean,
+    syncStatus: SyncStatus,
+    onToggleSync: () -> Unit,
+    onAddLogin: () -> Unit,
+    onAddNote: () -> Unit,
+    onAddCard: () -> Unit,
+    onOpenLogin: (String) -> Unit,
+    onOpenNote: (String) -> Unit,
+    onOpenCard: (String) -> Unit,
     onSettings: () -> Unit,
     onScan: () -> Unit,
     onCopyCode: (String) -> Unit,
@@ -81,25 +131,32 @@ fun VaultListScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(VaultFilter.ALL) }
+    var showAddChooser by remember { mutableStateOf(false) }
+
+    val totalCount = entries.size + notes.size + cards.size
     val hasTotp = remember(entries) { entries.any { it.totp != null } }
     val hasPasskey = remember(entries) { entries.any { it.passkey != null } }
-    val activeFilter = when (filter) {
-        VaultFilter.TOTP -> if (hasTotp) filter else VaultFilter.ALL
-        VaultFilter.PASSKEY -> if (hasPasskey) filter else VaultFilter.ALL
-        VaultFilter.ALL -> VaultFilter.ALL
-    }
-
-    // Saat yalnızca listede 2FA kodu gösterilecekse işler.
     val now = if (hasTotp) rememberEpochSeconds() else 0L
-    val visible = remember(entries, query, activeFilter) {
-        entries.filter { entry ->
-            val filterMatch = when (activeFilter) {
-                VaultFilter.ALL -> true
-                VaultFilter.TOTP -> entry.totp != null
-                VaultFilter.PASSKEY -> entry.passkey != null
+
+    val visible = remember(entries, notes, cards, query, filter) {
+        buildList {
+            if (filter == VaultFilter.ALL || filter == VaultFilter.LOGINS || filter == VaultFilter.TOTP || filter == VaultFilter.PASSKEY) {
+                entries.filter { e ->
+                    val ok = when (filter) {
+                        VaultFilter.TOTP -> e.totp != null
+                        VaultFilter.PASSKEY -> e.passkey != null
+                        else -> true
+                    }
+                    ok && e.matches(query)
+                }.forEach { add(VaultListItem.Login(it)) }
             }
-            filterMatch && entry.matches(query)
-        }.sortedBy { it.title.lowercase(turkish) }
+            if (filter == VaultFilter.ALL || filter == VaultFilter.NOTES) {
+                notes.filter { it.matches(query) }.forEach { add(VaultListItem.Note(it)) }
+            }
+            if (filter == VaultFilter.ALL || filter == VaultFilter.CARDS) {
+                cards.filter { it.matches(query) }.forEach { add(VaultListItem.Card(it)) }
+            }
+        }.sortedBy { it.sortTitle.lowercase(turkish) }
     }
 
     Scaffold(
@@ -120,9 +177,9 @@ fun VaultListScreen(
                             text = "ŞifreKasa",
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        if (entries.isNotEmpty()) {
+                        if (totalCount > 0) {
                             MetaBadge(
-                                text = "${entries.size}",
+                                text = "$totalCount",
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
@@ -155,23 +212,23 @@ fun VaultListScreen(
             )
         },
         floatingActionButton = {
-            if (entries.isEmpty()) {
+            if (totalCount == 0) {
                 ExtendedFloatingActionButton(
-                    onClick = onAdd,
+                    onClick = { showAddChooser = true },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Yeni kayıt") },
+                    text = { Text("Yeni ekle") },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(16.dp),
                 )
             } else {
                 FloatingActionButton(
-                    onClick = onAdd,
+                    onClick = { showAddChooser = true },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(16.dp),
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Kayıt ekle")
+                    Icon(Icons.Default.Add, contentDescription = "Yeni ekle")
                 }
             }
         },
@@ -181,11 +238,18 @@ fun VaultListScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (entries.isNotEmpty()) {
+            if (hasPairedBrowsers) {
+                SyncStatusBar(
+                    status = syncStatus,
+                    onToggle = onToggleSync,
+                )
+            }
+
+            if (totalCount > 0) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Kayıtlarda ara…") },
+                    placeholder = { Text("Şifre, not veya kart ara…") },
                     singleLine = true,
                     shape = RoundedCornerShape(999.dp),
                     leadingIcon = {
@@ -208,32 +272,28 @@ fun VaultListScreen(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 )
 
-                if (hasTotp || hasPasskey) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        VaultFilterChip(
-                            label = "Tümü",
-                            selected = activeFilter == VaultFilter.ALL,
-                            onClick = { filter = VaultFilter.ALL },
-                        )
-                        if (hasTotp) {
-                            VaultFilterChip(
-                                label = "2FA",
-                                selected = activeFilter == VaultFilter.TOTP,
-                                onClick = { filter = VaultFilter.TOTP },
-                            )
-                        }
-                        if (hasPasskey) {
-                            VaultFilterChip(
-                                label = "Geçiş anahtarı",
-                                selected = activeFilter == VaultFilter.PASSKEY,
-                                onClick = { filter = VaultFilter.PASSKEY },
-                            )
-                        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VaultFilterChip("Tümü", filter == VaultFilter.ALL) { filter = VaultFilter.ALL }
+                    if (entries.isNotEmpty()) {
+                        VaultFilterChip("Şifreler (${entries.size})", filter == VaultFilter.LOGINS) { filter = VaultFilter.LOGINS }
+                    }
+                    if (notes.isNotEmpty()) {
+                        VaultFilterChip("Notlar (${notes.size})", filter == VaultFilter.NOTES) { filter = VaultFilter.NOTES }
+                    }
+                    if (cards.isNotEmpty()) {
+                        VaultFilterChip("Kartlar (${cards.size})", filter == VaultFilter.CARDS) { filter = VaultFilter.CARDS }
+                    }
+                    if (hasTotp) {
+                        VaultFilterChip("2FA", filter == VaultFilter.TOTP) { filter = VaultFilter.TOTP }
+                    }
+                    if (hasPasskey) {
+                        VaultFilterChip("Geçiş anahtarı", filter == VaultFilter.PASSKEY) { filter = VaultFilter.PASSKEY }
                     }
                 }
             }
@@ -249,7 +309,7 @@ fun VaultListScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (entries.isEmpty()) {
+                        if (totalCount == 0) {
                             VaultEmblem(size = 76.dp, locked = false)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -258,7 +318,7 @@ fun VaultListScreen(
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                             Text(
-                                text = "İlk şifreni eklemek için aşağıdaki düğmeye dokun veya üstten 2FA QR kodu tara.",
+                                text = "Şifre, güvenli not veya kredi kartı eklemek için aşağıdaki düğmeye dokun ya da üstten QR tara.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -284,16 +344,269 @@ fun VaultListScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(visible, key = { it.id }) { entry ->
-                        VaultEntryCard(
-                            entry = entry,
-                            now = now,
-                            onClick = { onOpen(entry.id) },
-                            onCopyCode = onCopyCode,
-                        )
+                    items(visible, key = { it.stableKey }) { item ->
+                        when (item) {
+                            is VaultListItem.Login -> VaultEntryCard(
+                                entry = item.entry,
+                                now = now,
+                                onClick = { onOpenLogin(item.entry.id) },
+                                onCopyCode = onCopyCode,
+                            )
+                            is VaultListItem.Note -> NoteCard(
+                                note = item.note,
+                                onClick = { onOpenNote(item.note.id) },
+                            )
+                            is VaultListItem.Card -> CreditCardRow(
+                                card = item.card,
+                                onClick = { onOpenCard(item.card.id) },
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+
+    if (showAddChooser) {
+        AlertDialog(
+            onDismissRequest = { showAddChooser = false },
+            title = { Text("Yeni kayıt türü") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AddChoiceRow(
+                        icon = VaultIcons.Key,
+                        title = "Şifre / 2FA",
+                        subtitle = "Site, kullanıcı adı, parola ve doğrulama kodu",
+                        onClick = {
+                            showAddChooser = false
+                            onAddLogin()
+                        },
+                    )
+                    AddChoiceRow(
+                        icon = VaultIcons.Note,
+                        title = "Güvenli Not",
+                        subtitle = "Şifreli serbest metin notu",
+                        onClick = {
+                            showAddChooser = false
+                            onAddNote()
+                        },
+                    )
+                    AddChoiceRow(
+                        icon = VaultIcons.CreditCard,
+                        title = "Kredi Kartı",
+                        subtitle = "Kart numarası, son kullanma tarihi ve CVV",
+                        onClick = {
+                            showAddChooser = false
+                            onAddCard()
+                        },
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showAddChooser = false }) { Text("Vazgeç") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SyncStatusBar(status: SyncStatus, onToggle: () -> Unit) {
+    val extended = SifreKasaTokens.colors
+    val container = when {
+        status.active && status.onlinePeers > 0 -> extended.successContainer
+        status.active -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val content = when {
+        status.active && status.onlinePeers > 0 -> extended.onSuccessContainer
+        status.active -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val label = when {
+        status.active && status.onlinePeers > 0 -> "Tarayıcı eklentisi bağlı"
+        status.active && status.connectedChannels > 0 -> "Tarayıcı senkronizasyonu aktif"
+        status.active -> "Aktarıcıya bağlanılıyor…"
+        else -> "Tarayıcı bağlantısı kapalı"
+    }
+
+    Surface(
+        onClick = onToggle,
+        color = container,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    imageVector = VaultIcons.Laptop,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = if (status.active) "Durdur" else "Bağlan",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddChoiceRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    VaultCard(onClick = onClick) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteCard(note: SecureNote, onClick: () -> Unit) {
+    VaultCard(onClick = onClick) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = VaultIcons.Note,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = note.title.ifBlank { "(başlıksız not)" },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val preview = note.content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+                if (preview.isNotBlank()) {
+                    Text(
+                        text = preview,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            MetaBadge(
+                text = "Not",
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreditCardRow(card: CreditCard, onClick: () -> Unit) {
+    val extended = SifreKasaTokens.colors
+    VaultCard(onClick = onClick) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = extended.goldContainer,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = VaultIcons.CreditCard,
+                        contentDescription = null,
+                        tint = extended.onGoldContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = card.title.ifBlank { card.brand.ifBlank { "Kredi Kartı" } },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val sub = buildString {
+                    if (card.number.isNotBlank()) append(maskCardNumber(card.number))
+                    if (card.expiryMonth.isNotBlank() && card.expiryYear.isNotBlank()) {
+                        if (isNotEmpty()) append("  •  ")
+                        append("${card.expiryMonth}/${card.expiryYear.takeLast(2)}")
+                    }
+                }
+                if (sub.isNotBlank()) {
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            MetaBadge(
+                text = card.brand.ifBlank { "Kart" },
+                containerColor = extended.goldContainer,
+                contentColor = extended.onGoldContainer,
+            )
         }
     }
 }

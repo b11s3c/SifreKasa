@@ -278,4 +278,55 @@ object VaultIcons {
             }
         }.build()
     }
+
+    val Note: ImageVector by lazy {
+        ImageVector.Builder("Note", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(5f, 3.5f)
+                horizontalLineTo(15.5f)
+                lineTo(19.5f, 7.5f)
+                verticalLineTo(20.5f)
+                horizontalLineTo(5f)
+                close()
+                moveTo(15f, 3.5f)
+                verticalLineTo(8f)
+                horizontalLineTo(19.5f)
+                moveTo(8.5f, 12f)
+                horizontalLineTo(15.5f)
+                moveTo(8.5f, 15.5f)
+                horizontalLineTo(13.5f)
+            }
+        }.build()
+    }
+
+    val CreditCard: ImageVector by lazy {
+        ImageVector.Builder("CreditCard", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(3.5f, 6f)
+                horizontalLineTo(20.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 22f, 7.5f)
+                verticalLineTo(16.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 20.5f, 18f)
+                horizontalLineTo(3.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 2f, 16.5f)
+                verticalLineTo(7.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 3.5f, 6f)
+                close()
+                moveTo(2f, 10f)
+                horizontalLineTo(22f)
+                moveTo(6f, 14.5f)
+                horizontalLineTo(10f)
+            }
+        }.build()
+    }
 }

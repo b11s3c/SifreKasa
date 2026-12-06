@@ -13,6 +13,11 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
+    <!-- Tarayıcı eklentisi canlı senkronizasyon ön plan servisi ve durum bildirimi için. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!--
         Otomatik doldurmada "bu alan adını bildiren uygulama gerçekten bilinen bir tarayıcı mı" denetimi
         için imza sertifikasına bakılır; bunun için paketlerin görünür olması gerekir.
@@ -124,6 +129,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="sifrekasa" android:host="send" />
+                <data android:scheme="sifrekasa" android:host="pair" />
             </intent-filter>
         </activity>
 
@@ -173,6 +179,11 @@
             android:exported="false"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".sync.SyncBridgeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <receiver
             android:name=".security.ClearClipboardReceiver"

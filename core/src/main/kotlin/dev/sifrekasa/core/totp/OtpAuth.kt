@@ -3,6 +3,7 @@ package dev.sifrekasa.core.totp
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
+import java.net.URLEncoder
 
 class OtpAuthException(message: String) : Exception(message)
 
@@ -71,5 +72,26 @@ object OtpAuth {
             throw OtpAuthException("Geçersiz gizli anahtar (Base32 olmalı)")
         }
         return OtpAuthEntry(config, issuer = "", account = "")
+    }
+
+    /** [TotpConfig] bilgisini standart `otpauth://totp/...` URI biçimine dönüştürür. */
+    fun format(config: TotpConfig, issuer: String = "", account: String = ""): String {
+        val enc = { s: String -> URLEncoder.encode(s, "UTF-8").replace("+", "%20") }
+        val cleanIssuer = issuer.trim()
+        val cleanAccount = account.trim()
+        val label = when {
+            cleanIssuer.isNotEmpty() && cleanAccount.isNotEmpty() -> "${enc(cleanIssuer)}:${enc(cleanAccount)}"
+            cleanAccount.isNotEmpty() -> enc(cleanAccount)
+            cleanIssuer.isNotEmpty() -> enc(cleanIssuer)
+            else -> "account"
+        }
+        val params = buildList {
+            add("secret=${config.secret}")
+            if (cleanIssuer.isNotEmpty()) add("issuer=${enc(cleanIssuer)}")
+            if (config.algorithm != TotpAlgorithm.SHA1) add("algorithm=${config.algorithm.name}")
+            if (config.digits != 6) add("digits=${config.digits}")
+            if (config.period != 30) add("period=${config.period}")
+        }.joinToString("&")
+        return "otpauth://totp/$label?$params"
     }
 }

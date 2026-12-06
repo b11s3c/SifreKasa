@@ -44,3 +44,42 @@ export function fillLogin(username, password, totp) {
   if (otpField && totp) { setValue(otpField, totp); result.totp = true; }
   return result;
 }
+
+/** Kredi kartı ödeme formlarını doldurur. */
+export function fillCard(cardholderName, number, expiryMonth, expiryYear, cvv) {
+  const visible = (el) => {
+    if (el.disabled || el.readOnly || el.type === "hidden") return false;
+    const style = getComputedStyle(el);
+    return style.visibility !== "hidden" && style.display !== "none" && el.getClientRects().length > 0;
+  };
+  const setValue = (el, value) => {
+    const proto = el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, "value").set;
+    el.focus();
+    setter.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const desc = (el) => [el.name, el.id, el.autocomplete, el.placeholder, el.getAttribute("aria-label")].join(" ").toLowerCase();
+  const fields = [...document.querySelectorAll("input, select")].filter(visible);
+  const result = { number: false, name: false, expiry: false, cvv: false };
+
+  const numEl = fields.find((el) => el.autocomplete === "cc-number" || /card.?num|kart.?no|ccnum|pan/.test(desc(el)));
+  const nameEl = fields.find((el) => el.autocomplete === "cc-name" || /card.?holder|cc.?name|kart.?sahib/.test(desc(el)));
+  const cvvEl = fields.find((el) => el.autocomplete === "cc-csc" || /cvv|cvc|csc|security.?code|güvenlik/.test(desc(el)));
+  const expEl = fields.find((el) => el.autocomplete === "cc-exp" || /expir|son.?kullan|mm.?yy/.test(desc(el)));
+  const expMonthEl = fields.find((el) => el.autocomplete === "cc-exp-month" || /exp.?month|cc.?month/.test(desc(el)));
+  const expYearEl = fields.find((el) => el.autocomplete === "cc-exp-year" || /exp.?year|cc.?year/.test(desc(el)));
+
+  const cleanNum = String(number || "").replace(/\s+/g, "");
+  if (numEl && cleanNum) { setValue(numEl, cleanNum); result.number = true; }
+  if (nameEl && cardholderName) { setValue(nameEl, cardholderName); result.name = true; }
+  if (cvvEl && cvv) { setValue(cvvEl, cvv); result.cvv = true; }
+  if (expMonthEl && expiryMonth) { setValue(expMonthEl, expiryMonth); result.expiry = true; }
+  if (expYearEl && expiryYear) { setValue(expYearEl, expiryYear); result.expiry = true; }
+  if (!result.expiry && expEl && expiryMonth && expiryYear) {
+    setValue(expEl, `${String(expiryMonth).padStart(2, "0")}/${String(expiryYear).slice(-2)}`);
+    result.expiry = true;
+  }
+  return result;
+}

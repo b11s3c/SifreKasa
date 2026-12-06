@@ -4,34 +4,251 @@
   <meta charset="utf-8">
   <title>ŞifreKasa</title>
   <style>
-    :root { color-scheme: light dark; }
-    body { font: 14px/1.4 system-ui, sans-serif; width: 300px; margin: 0; padding: 14px; }
-    h1 { font-size: 15px; margin: 0 0 8px; }
-    #domain { font-weight: 600; word-break: break-all; }
-    /* QR her temada koyu-açık kontrastla okunabilsin diye zemini hep beyazdır. */
-    #qr { display: block; margin: 12px auto; background: #fff; padding: 10px; border-radius: 6px; }
-    #status { margin: 8px 0 0; }
-    .error { color: #c62828; }
-    .ok { color: #2e7d32; }
-    .muted { opacity: .7; font-size: 12px; }
-    button { font: inherit; padding: 5px 10px; margin-top: 8px; }
-    #totp { font: 20px ui-monospace, monospace; letter-spacing: 2px; }
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --surface: #f4f6f9;
+      --border: #d8dee6;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #0f766e;
+      --accent-fg: #ffffff;
+      --ok: #15803d;
+      --warn: #b45309;
+      --err: #b91c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1419;
+        --surface: #182028;
+        --border: #283340;
+        --text: #f3f4f6;
+        --muted: #9ca3af;
+        --accent: #14b8a6;
+        --accent-fg: #042f2e;
+        --ok: #4ade80;
+        --warn: #fbbf24;
+        --err: #f87171;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font: 13px/1.4 system-ui, -apple-system, sans-serif;
+      width: 380px;
+      max-height: 580px;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      gap: 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--err); }
+    .header-actions { display: flex; gap: 6px; }
+    main { padding: 12px 14px; overflow-y: auto; flex: 1; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .tab.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+    input, textarea, select {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+    }
+    textarea { resize: vertical; min-height: 64px; }
+    button {
+      font: inherit;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+    button.danger { color: var(--err); border-color: var(--err); background: transparent; }
+    button.small { padding: 3px 8px; font-size: 11px; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card-title { font-weight: 600; word-break: break-word; }
+    .card-sub { font-size: 12px; color: var(--muted); word-break: break-all; }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .totp-badge {
+      font-family: ui-monospace, monospace;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+      margin: 8px 0 6px;
+    }
+    .qr-wrap { text-align: center; }
+    canvas.qr { display: block; margin: 10px auto; background: #fff; padding: 10px; border-radius: 8px; }
+    .status-msg { font-size: 12px; margin: 6px 0; }
+    .status-msg.ok { color: var(--ok); }
+    .status-msg.error { color: var(--err); }
+    .muted { color: var(--muted); font-size: 12px; }
+    .form-grid { display: flex; flex-direction: column; gap: 8px; }
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+    .toast {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--text);
+      color: var(--bg);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      z-index: 10;
+    }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <h1>Telefondan şifre al</h1>
-  <div>Site: <span id="domain">…</span></div>
-  <canvas id="qr" width="260" height="260" hidden></canvas>
-  <p id="status" role="status">Hazırlanıyor…</p>
-  <div id="totpBox" hidden>
-    <div class="muted">Doğrulama kodu (sayfada kod alanı bulunamadı):</div>
-    <div id="totp"></div>
-    <button id="copyTotp" type="button">Kodu kopyala</button>
-  </div>
-  <p class="muted" id="hint" hidden>Telefonda ŞifreKasa → QR tara (ya da telefonun kendi QR okuyucusu). QR 60 saniyede bir yenilenir; bu pencere kapanırsa istek iptal olur.</p>
-  <button id="retry" type="button" hidden>Yeni QR oluştur</button>
-  <button id="options" type="button" hidden>Aktarıcı adresini ayarla</button>
+  <header>
+    <div class="brand">
+      <span id="statusDot" class="dot"></span>
+      <span>ŞifreKasa</span>
+    </div>
+    <div class="header-actions">
+      <button id="btnAdd" class="primary small" type="button" hidden>+ Ekle</button>
+      <button id="btnUnpair" class="small" type="button" title="Eşleştirmeyi kaldır" hidden>Ayrıl</button>
+      <button id="btnOptions" class="small" type="button" title="Aktarıcı ayarları">⚙</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Eşleştirilmemiş görünüm -->
+    <section id="unpairedView" hidden>
+      <div class="tabs">
+        <button id="modePair" class="tab active" type="button">Telefonu Eşleştir (Canlı)</button>
+        <button id="modeOneShot" class="tab" type="button">Tek Seferlik Gönder</button>
+      </div>
+
+      <div id="pairPane" class="qr-wrap">
+        <p class="muted" style="margin:0 0 6px">Telefonda <b>ŞifreKasa → QR tara</b> ile okut. Veriler telefonda kalır; telefon internete bağlıyken eklentiden yönetebilirsin.</p>
+        <canvas id="pairQr" class="qr" width="230" height="230" hidden></canvas>
+        <p id="pairStatus" class="status-msg">Hazırlanıyor…</p>
+        <button id="pairRetry" type="button" hidden>Yeni QR oluştur</button>
+      </div>
+
+      <div id="oneShotPane" class="qr-wrap" hidden>
+        <div class="muted">Site: <strong id="domain">…</strong></div>
+        <canvas id="qr" class="qr" width="230" height="230" hidden></canvas>
+        <p id="status" class="status-msg">Hazırlanıyor…</p>
+        <div id="totpBox" hidden>
+          <div class="muted">Doğrulama kodu:</div>
+          <div id="totp" style="font:20px ui-monospace,monospace;letter-spacing:2px;margin:4px 0"></div>
+          <button id="copyTotp" type="button">Kodu kopyala</button>
+        </div>
+        <button id="retry" type="button" hidden>Yeni QR oluştur</button>
+      </div>
+    </section>
+
+    <!-- Eşleştirilmiş canlı kasa görünümü -->
+    <section id="vaultView" hidden>
+      <p id="connBanner" class="status-msg">Telefona bağlanılıyor…</p>
+
+      <div id="vaultControls" hidden>
+        <input id="searchInput" type="search" placeholder="Şifre, not veya kart ara…" autocomplete="off">
+        <div class="tabs" style="margin-top:8px">
+          <button class="tab active" data-filter="all" type="button">Tümü</button>
+          <button class="tab" data-filter="entries" type="button">Şifreler</button>
+          <button class="tab" data-filter="notes" type="button">Notlar</button>
+          <button class="tab" data-filter="cards" type="button">Kartlar</button>
+        </div>
+        <div id="listContainer"></div>
+      </div>
+
+      <div id="editorView" hidden>
+        <div class="card-head" style="margin-bottom:8px">
+          <strong id="editorTitle">Yeni kayıt</strong>
+          <button id="btnCancelEdit" class="small" type="button">Geri</button>
+        </div>
+        <div id="editorTypeRow" class="tabs">
+          <button class="tab active" data-etype="login" type="button">Şifre</button>
+          <button class="tab" data-etype="note" type="button">Not</button>
+          <button class="tab" data-etype="card" type="button">Kart</button>
+        </div>
+        <form id="editorForm" class="form-grid">
+          <input id="fTitle" placeholder="Başlık" required>
+
+          <div id="loginFields" class="form-grid">
+            <input id="fUsername" placeholder="Kullanıcı adı / e-posta">
+            <input id="fPassword" type="password" placeholder="Şifre">
+            <input id="fUrl" placeholder="Site URL (https://...)">
+            <input id="fTotp" placeholder="2FA gizli anahtar ya da otpauth:// (isteğe bağlı)">
+            <textarea id="fLoginNotes" placeholder="Notlar"></textarea>
+          </div>
+
+          <div id="noteFields" class="form-grid" hidden>
+            <textarea id="fNoteContent" placeholder="Güvenli not içeriği" rows="5"></textarea>
+          </div>
+
+          <div id="cardFields" class="form-grid" hidden>
+            <input id="fCardHolder" placeholder="Kart üzerindeki ad">
+            <input id="fCardNumber" placeholder="Kart numarası">
+            <div class="row">
+              <input id="fExpMonth" placeholder="Ay (AA)" maxlength="2">
+              <input id="fExpYear" placeholder="Yıl (YYYY)" maxlength="4">
+              <input id="fCvv" type="password" placeholder="CVV" maxlength="4">
+            </div>
+            <input id="fBrand" placeholder="Kart türü (Visa, Mastercard, Troy)">
+            <textarea id="fCardNotes" placeholder="Notlar"></textarea>
+          </div>
+
+          <div class="row">
+            <button id="btnSaveItem" class="primary" type="submit">Telefona kaydet</button>
+            <button id="btnDeleteItem" class="danger" type="button" hidden>Sil</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
   <script src="vendor/qrcode.js"></script>
   <script type="module" src="popup.js"></script>
 </body>

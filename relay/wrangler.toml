@@ -10,6 +10,14 @@ enabled = false
 name = "SESSIONS"
 class_name = "Session"
 
+[[durable_objects.bindings]]
+name = "CHANNELS"
+class_name = "SyncChannel"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Session"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["SyncChannel"]

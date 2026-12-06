@@ -9,7 +9,10 @@ import dev.sifrekasa.core.crypto.CryptoEngine
 import dev.sifrekasa.core.crypto.KdfParams
 import dev.sifrekasa.core.crypto.Secrets
 import dev.sifrekasa.core.model.BackupConfig
+import dev.sifrekasa.core.model.CreditCard
 import dev.sifrekasa.core.model.LoginEntry
+import dev.sifrekasa.core.model.PairedBrowser
+import dev.sifrekasa.core.model.SecureNote
 import dev.sifrekasa.core.model.VaultData
 import dev.sifrekasa.core.vault.ExportFormat
 import dev.sifrekasa.core.vault.ExportKey
@@ -67,7 +70,7 @@ class VaultRepository(private val file: File, private val engine: CryptoEngine) 
             val slot = VaultFormat.createKeySlot(engine, pw, KdfParams.DEFAULT, newDek)
             synchronized(guard) {
                 check(!file.exists()) { "Kasa zaten var" }
-                val data = initial.copy(backup = null)
+                val data = initial.copy(backup = null, pairedBrowsers = emptyList())
                 write(slot, newDek, data)
                 dek = newDek
                 keySlot = slot
@@ -134,6 +137,33 @@ class VaultRepository(private val file: File, private val engine: CryptoEngine) 
 
     suspend fun delete(id: String) = mutate { data ->
         data.copy(entries = data.entries.filterNot { it.id == id })
+    }
+
+    suspend fun upsertNote(note: SecureNote) = mutate { data ->
+        val exists = data.notes.any { it.id == note.id }
+        data.copy(notes = if (exists) data.notes.map { if (it.id == note.id) note else it } else data.notes + note)
+    }
+
+    suspend fun deleteNote(id: String) = mutate { data ->
+        data.copy(notes = data.notes.filterNot { it.id == id })
+    }
+
+    suspend fun upsertCard(card: CreditCard) = mutate { data ->
+        val exists = data.cards.any { it.id == card.id }
+        data.copy(cards = if (exists) data.cards.map { if (it.id == card.id) card else it } else data.cards + card)
+    }
+
+    suspend fun deleteCard(id: String) = mutate { data ->
+        data.copy(cards = data.cards.filterNot { it.id == id })
+    }
+
+    suspend fun addPairedBrowser(browser: PairedBrowser) = mutate { data ->
+        val filtered = data.pairedBrowsers.filterNot { it.id == browser.id || it.channelId == browser.channelId }
+        data.copy(pairedBrowsers = filtered + browser)
+    }
+
+    suspend fun removePairedBrowser(id: String) = mutate { data ->
+        data.copy(pairedBrowsers = data.pairedBrowsers.filterNot { it.id == id })
     }
 
     /** Kasa son [withinMs] içinde (parola ya da biyometriyle) açıldıysa true: kullanıcı az önce doğrulandı. */

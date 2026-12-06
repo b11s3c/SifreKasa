@@ -22,6 +22,10 @@ class LockManager(
     private var lastInteraction = SystemClock.elapsedRealtime()
     private var externalActivityUntil = 0L
 
+    /** Tarayıcı canlı senkronizasyon köprüsü aktifken arka plana geçince kasa hemen kilitlenmez. */
+    @Volatile
+    var syncBridgeActive: Boolean = false
+
     /** Kullanıcı ekrana dokundu ya da kasa az önce açıldı. */
     fun onUserInteraction() {
         lastInteraction = SystemClock.elapsedRealtime()
@@ -44,7 +48,7 @@ class LockManager(
 
     override fun onStop(owner: LifecycleOwner) {
         val external = SystemClock.elapsedRealtime() < externalActivityUntil
-        if (settings.lockOnBackground && !external) vault.lock() else evaluate()
+        if (settings.lockOnBackground && !external && !syncBridgeActive) vault.lock() else evaluate()
     }
 
     private fun evaluate() {

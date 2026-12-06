@@ -89,7 +89,7 @@ object ExportFormat {
             .put(key.salt)
             .put(nonce)
             .array()
-        val payload = ExportPayload(exportedAt = exportedAt, vault = data.copy(backup = null))
+        val payload = ExportPayload(exportedAt = exportedAt, vault = data.copy(backup = null, pairedBrowsers = emptyList()))
         val plaintext = VaultJson.json.encodeToString(ExportPayload.serializer(), payload).toByteArray(Charsets.UTF_8)
         try {
             return header + engine.aeadEncrypt(key.key, nonce, plaintext, header)
@@ -133,8 +133,8 @@ object ExportFormat {
         }
         try {
             val payload = VaultJson.json.decodeFromString(ExportPayload.serializer(), String(plaintext, Charsets.UTF_8))
-            // Başka bir cihazın yedek anahtarı hiçbir koşulda içeri alınmaz.
-            return payload.copy(vault = payload.vault.copy(backup = null))
+            // Başka bir cihazın yedek anahtarı ve tarayıcı eşleştirmeleri hiçbir koşulda içeri alınmaz.
+            return payload.copy(vault = payload.vault.copy(backup = null, pairedBrowsers = emptyList()))
         } catch (e: SerializationException) {
             throw VaultFormatException("Dosya içeriği okunamadı")
         } catch (e: IllegalArgumentException) {

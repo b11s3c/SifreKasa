@@ -35,7 +35,13 @@ class SecurityManifestTest {
             .toSet()
 
         assertEquals(
-            setOf("android.permission.INTERNET", "android.permission.CAMERA"),
+            setOf(
+                "android.permission.INTERNET",
+                "android.permission.CAMERA",
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+                "android.permission.POST_NOTIFICATIONS",
+            ),
             declaredPermissions,
         )
     }

@@ -6,23 +6,38 @@ data class MergeResult(val data: VaultData, val added: Int, val updated: Int, va
 
 object VaultMerge {
     /**
-     * İçe aktarılan kayıtları mevcut kasayla birleştirir. Hiçbir kayıt silinmez.
+     * İçe aktarılan kayıtları (şifre, not, kart) mevcut kasayla birleştirir. Hiçbir kayıt silinmez.
      * Aynı kimlikli kayıtta daha yeni [updatedAt] kazanır; eşitlikte mevcut kayıt kalır.
-     * Kasanın kendi ayarları (ör. yedek anahtarı) içe aktarımdan etkilenmez.
+     * Kasanın kendi ayarları (yedek anahtarı, eşleştirilmiş tarayıcılar) içe aktarımdan etkilenmez.
      */
     fun merge(current: VaultData, imported: VaultData): MergeResult {
-        val byId = LinkedHashMap(current.entries.associateBy { it.id })
         var added = 0
         var updated = 0
         var unchanged = 0
-        for (entry in imported.entries) {
-            val existing = byId[entry.id]
-            when {
-                existing == null -> { byId[entry.id] = entry; added++ }
-                entry.updatedAt > existing.updatedAt -> { byId[entry.id] = entry; updated++ }
-                else -> unchanged++
+
+        fun <T> mergeList(existing: List<T>, incoming: List<T>, idOf: (T) -> String, updatedAtOf: (T) -> Long): List<T> {
+            val byId = LinkedHashMap(existing.associateBy(idOf))
+            for (item in incoming) {
+                val id = idOf(item)
+                val prev = byId[id]
+                when {
+                    prev == null -> { byId[id] = item; added++ }
+                    updatedAtOf(item) > updatedAtOf(prev) -> { byId[id] = item; updated++ }
+                    else -> unchanged++
+                }
             }
+            return byId.values.toList()
         }
-        return MergeResult(current.copy(entries = byId.values.toList()), added, updated, unchanged)
+
+        val entries = mergeList(current.entries, imported.entries, { it.id }, { it.updatedAt })
+        val notes = mergeList(current.notes, imported.notes, { it.id }, { it.updatedAt })
+        val cards = mergeList(current.cards, imported.cards, { it.id }, { it.updatedAt })
+
+        return MergeResult(
+            data = current.copy(entries = entries, notes = notes, cards = cards),
+            added = added,
+            updated = updated,
+            unchanged = unchanged,
+        )
     }
 }

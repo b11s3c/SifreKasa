@@ -32,6 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sifrekasa.AppContainer
 import dev.sifrekasa.core.crypto.Secrets
 import dev.sifrekasa.core.vault.ExportFormat
+import dev.sifrekasa.core.vault.ExternalFormat
+import dev.sifrekasa.core.vault.ExternalPortability
 import dev.sifrekasa.core.vault.VaultFormatException
 import dev.sifrekasa.core.vault.WrongKeyException
 import dev.sifrekasa.data.BackupManager
@@ -47,7 +49,7 @@ import java.util.Locale
 
 private const val SKX_MIME = "application/octet-stream"
 
-private enum class BackupDialog { EXPORT_PASSWORD, BACKUP_PASSWORD, IMPORT_PASSWORD, CONFIRM_DISABLE }
+private enum class BackupDialog { EXPORT_CHOOSER, EXPORT_PASSWORD, BACKUP_PASSWORD, IMPORT_PASSWORD, CONFIRM_DISABLE }
 
 /** Ayarlar ekranının dışa/içe aktarım ve yedekleme bölümü. */
 @Composable
@@ -129,7 +131,22 @@ fun BackupSection(container: AppContainer) {
                         pendingImport = bytes
                         dialog = BackupDialog.IMPORT_PASSWORD
                     } else {
-                        report("Bu dosya bir ŞifreKasa dışa aktarım dosyası değil.", error = true)
+                        val detected = ExternalPortability.detectFormat(bytes)
+                        if (detected != null) {
+                            busy = true
+                            try {
+                                val importedVault = withContext(Dispatchers.Default) { ExternalPortability.import(bytes, detected) }
+                                val result = vault.merge(importedVault)
+                                if (result == null) report("Kasa kilitli.", error = true)
+                                else report("${detected.label} içe aktarıldı: ${result.added} yeni, ${result.updated} güncellendi, ${result.unchanged} değişmedi.")
+                            } catch (e: VaultFormatException) {
+                                report("Dosya okunamadı: ${e.message}", error = true)
+                            } finally {
+                                busy = false
+                            }
+                        } else {
+                            report("Dosya tanınamadı. Desteklenen biçimler: .skx, CSV, Bitwarden JSON ve FIDO CXF.", error = true)
+                        }
                     }
                 } catch (e: IOException) {
                     report("Dosya okunamadı: ${e.message}", error = true)
@@ -142,7 +159,7 @@ fun BackupSection(container: AppContainer) {
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "Dışa aktarılan dosya, ana paroladan ayrı bir parolayla şifrelenir. Bu parolayı unutursan dosya açılamaz.",
+            text = "Şifreli .skx yedeği alabilir ya da diğer şifre yöneticileriyle uyumlu CSV, Bitwarden JSON ve FIDO CXF (Passkey + 2FA + Not + Kart) biçimlerinde dışa/içe aktarım yapabilirsin.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -152,7 +169,7 @@ fun BackupSection(container: AppContainer) {
         ) {
             FilledTonalButton(
                 enabled = !busy,
-                onClick = { dialog = BackupDialog.EXPORT_PASSWORD },
+                onClick = { dialog = BackupDialog.EXPORT_CHOOSER },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
             ) { Text("Dışa aktar") }
@@ -274,6 +291,48 @@ fun BackupSection(container: AppContainer) {
     }
 
     when (dialog) {
+        BackupDialog.EXPORT_CHOOSER -> androidx.compose.material3.AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("Dışa aktarım biçimi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Şifreli .skx yalnızca ŞifreKasa ile açılır. Diğer biçimler (CSV / JSON / CXF) düz metindir; taşıma sonrası dosyayı silmeyi unutma.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(
+                        onClick = { dialog = BackupDialog.EXPORT_PASSWORD },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("ŞifreKasa Şifreli (.skx) — Önerilen") }
+                    ExternalFormat.entries.forEach { fmt ->
+                        OutlinedButton(
+                            onClick = {
+                                dialog = null
+                                val data = (vault.state.value as? VaultState.Unlocked)?.data
+                                if (data == null) {
+                                    report("Kasa kilitli.", error = true)
+                                } else {
+                                    pendingExport = ExternalPortability.export(data, fmt)
+                                    container.lockManager.expectExternalActivity()
+                                    val prefix = when (fmt) {
+                                        ExternalFormat.CSV -> "sifrekasa-csv"
+                                        ExternalFormat.BITWARDEN_JSON -> "sifrekasa-bitwarden"
+                                        ExternalFormat.FIDO_CXF -> "sifrekasa-cxf"
+                                    }
+                                    exportPicker.launch("$prefix-${today()}.${fmt.extension}")
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(fmt.label) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Vazgeç") } },
+        )
         BackupDialog.EXPORT_PASSWORD -> NewPasswordDialog(
             title = "Dışa aktarım parolası",
             description = "Dosya bu parolayla şifrelenecek. Ana parolandan farklı bir parola kullan.",

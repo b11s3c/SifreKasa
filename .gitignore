@@ -8,3 +8,5 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+marketing/
+docs/extension-store/

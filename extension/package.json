@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test 'test/*.test.mjs'"
+    "test": "node --test 'test/*.test.mjs'",
+    "pack": "mkdir -p dist && rm -f dist/sifrekasa-extension.zip && zip -r dist/sifrekasa-extension.zip manifest.json popup.html popup.js options.html options.js fill.js crypto.js sync-crypto.js vendor/qrcode.js icons/ -x '*.DS_Store'"
   }
 }

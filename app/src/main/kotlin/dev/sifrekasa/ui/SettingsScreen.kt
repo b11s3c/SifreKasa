@@ -1,11 +1,15 @@
 package dev.sifrekasa.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.autofill.AutofillManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,25 +44,44 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sifrekasa.AppContainer
 import dev.sifrekasa.BuildConfig
 import dev.sifrekasa.core.crypto.Secrets
+import dev.sifrekasa.data.VaultState
 import dev.sifrekasa.security.BiometricAuth
+import kotlinx.coroutines.launch
 import java.security.GeneralSecurityException
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(container: AppContainer, activity: FragmentActivity, onBack: () -> Unit) {
+fun SettingsScreen(
+    container: AppContainer,
+    activity: FragmentActivity,
+    onScanPair: () -> Unit = {},
+    onBack: () -> Unit,
+) {
     val settings = container.settings
     val biometrics = container.biometricKeyStore
+    val vaultState by container.vault.state.collectAsStateWithLifecycle()
+    val syncStatus by container.sync.status.collectAsStateWithLifecycle()
+    val pairedBrowsers = (vaultState as? VaultState.Unlocked)?.data?.pairedBrowsers.orEmpty()
+    val scope = rememberCoroutineScope()
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        container.sync.startBridge()
+    }
     val biometricAvailable = remember { BiometricAuth.isAvailable(activity) }
     var biometricEnabled by remember { mutableStateOf(biometrics.isEnabled) }
     var biometricError by remember { mutableStateOf<String?>(null) }
@@ -250,12 +273,77 @@ fun SettingsScreen(container: AppContainer, activity: FragmentActivity, onBack: 
                 }
             }
 
-            // 3. Bilgisayara gönder
-            SettingsGroup(title = "BİLGİSAYARA GÖNDER") {
+            // 3. Tarayıcı eklentisi canlı senkronizasyon ve tek seferlik gönderim
+            SettingsGroup(title = "TARAYICI EKLENTİSİ VE SENKRONİZASYON") {
+                Text(
+                    text = "Tarayıcı eklentisini QR ile bir kez eşleştirerek, telefon internete bağlı ve kasa açık " +
+                        "olduğu sürece şifre, not ve kartlarını eklenti üzerinden canlı yönetebilirsin. Veriler telefonda kalır.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (pairedBrowsers.isNotEmpty()) {
+                    SwitchRow(
+                        title = "Canlı tarayıcı bağlantısı",
+                        subtitle = when {
+                            syncStatus.active && syncStatus.onlinePeers > 0 -> "Eklenti bağlı ve senkronize (arka planda aktif)"
+                            syncStatus.active -> "Aktif — tarayıcı eklentisi bekleniyor"
+                            else -> "Kapalı — eklenti yalnızca bağlantı açıkken kasaya erişebilir"
+                        },
+                        checked = syncStatus.active,
+                        onChange = { enable ->
+                            if (enable) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    container.sync.startBridge()
+                                }
+                            } else {
+                                container.sync.stopBridge()
+                            }
+                        },
+                    )
+                    syncStatus.lastError?.let {
+                        InfoBanner(text = it, tone = BannerTone.ERROR)
+                    }
+                    HorizontalDivider(color = extended.cardBorder)
+                    pairedBrowsers.forEach { browser ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(browser.name.ifBlank { "Tarayıcı" }, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = browser.relayUrl,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            androidx.compose.material3.TextButton(
+                                onClick = { scope.launch { container.sync.unpairBrowser(browser.id) } },
+                            ) {
+                                Text("Kaldır", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = extended.cardBorder)
+                }
+
+                FilledTonalButton(
+                    onClick = onScanPair,
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Tarayıcı eşleştir (QR tara)") }
+
+                HorizontalDivider(color = extended.cardBorder)
+
                 var relay by remember { mutableStateOf(settings.relayUrl) }
                 Text(
-                    text = relay?.let { "Kayıtlı aktarıcı: $it" }
-                        ?: "Henüz aktarıcı kaydedilmedi. Tarayıcı eklentisinin gösterdiği QR'ı ilk okuttuğunda sorulur.",
+                    text = relay?.let { "Tek seferlik aktarıcı: $it" }
+                        ?: "Tek seferlik gönderim için kayıtlı aktarıcı yok.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

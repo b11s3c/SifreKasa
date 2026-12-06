@@ -2,6 +2,7 @@
 // Yalnızca tarayıcının WebCrypto'su kullanılır; anahtarlar bellekte kalır, hiçbir yere yazılmaz.
 
 const LABEL = "SifreKasa/send/v1";
+export const DEFAULT_RELAY_URL = "https://sifrekasa-relay.b11s3c.workers.dev";
 const encoder = new TextEncoder();
 
 export const toBase64Url = (bytes) =>
